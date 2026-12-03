@@ -1,7 +1,7 @@
 -- 1.Listar todos os dados de todas as pessoas cadastradas.
 
 
-select * from agendamento , especialidade, medico, medico_especialidade, paciente, pessoa
+select * from pessoa
 
 
 -- 2.Listar nome, e-mail e data de nascimento das pessoas cadastradas.
@@ -32,21 +32,25 @@ select count(*) from agendamento a
 -- 6.Listar a data/hora das consultas e os respectivos valores com desconto de 5%. Os valores devem ser precedidos com "R$". Por exemplo: R$ 150.00.
 
 
-select a.dt_consulta , a.valor_consulta  from agendamento a 
+select dt_consulta,
+       'R$ ' || round(valor_consulta * 0.95, 2) as valor_com_desconto
+from agendamento
 
 
 -- 7.Listar nome, cpf e e-mail dos pacientes que não possuem plano de saúde.
 
 
-select a.dt_consulta , 
-'R$ ' || round(a.valor_consulta * 0.95, 2) as desconto_valor_consulta
-from agendamento a 
+select nome, cpf, email
+from pessoa
+where cpf in (select cpf from paciente where plano_saude = false);
 
 
 -- 8.Listar os dados dos agendamentos registrados para o mesmo o mês da consulta.
 
 
-
+select *
+from agendamento
+where date_trunc('month', dt_agendamento) = date_trunc('month', dt_consulta);
 
 
 -- 9.Listar cpf, nome e e-mail dos pacientes que não possuem telefone.
@@ -75,10 +79,10 @@ where a.valor_consulta >= 50 and a.valor_consulta <= 100;
 -- 12.Listar cpf, nome, e-mail e data de nascimento dos pacientes ordenados pela data de nascimento.
 
 
-select p2.cpf, p2.nome, p2.email, p2.data_nasc
-from paciente p
-join pessoa p2 on p.cpf = p2.cpf
-order by p2.data_nasc;
+select cpf, nome, email, data_nasc
+from pessoa
+where cpf in (select cpf from paciente)
+order by data_nasc;	
 
 
 -- 13.Listar a quantidade de pacientes que não possuem plano de saúde.
@@ -107,28 +111,32 @@ where extract(month from a.dt_consulta ) = 12;
 -- 16.Listar nome e e-mail das pessoas que agendaram alguma consulta para o dia do seu aniversário.
 
 
-select pe.nome , pe.email 
-from paciente pa 
-join pessoa pe on pe.cpf = pa.cpf 
-join agendamento a on a.codigo_paciente = pa.codigo
-where extract(month from a.dt_consulta) = extract(month from pe.data_nasc)
-and extract(day from a.dt_consulta) = extract(day from pe.data_nasc)
+select pe.nome, pe.email
+from pessoa pe
+where exists (
+    select 1
+    from agendamento a
+    where a.codigo_paciente in (select pa.codigo from paciente pa where pa.cpf = pe.cpf)
+      and extract(month from a.dt_consulta) = extract(month from pe.data_nasc)
+      and extract(day   from a.dt_consulta) = extract(day   from pe.data_nasc)
+);
 
 
 -- 17.Listar o nome, e-mail, cpf dos médicos e as suas respectivas especialidades.
 
 
-select p.cpf , p.nome , p.email , e.descricao 
-from medico m 
-join pessoa p on m.cpf = p.cpf 
-join medico_especialidade me on m.crm = me.crm
-join especialidade e on me.id_especialidade = e.id 
+select
+    (select m.cpf from medico m where m.crm = me.crm) as cpf,
+    (select p.nome  from pessoa p where p.cpf = (select m.cpf from medico m where m.crm = me.crm)) as nome,
+    (select p.email from pessoa p where p.cpf = (select m.cpf from medico m where m.crm = me.crm)) as email,
+    (select e.descricao from especialidade e where e.id = me.id_especialidade) as especialidade
+from medico_especialidade me;
 
 
 -- 18.Listar a quantidade de consultas para cada médico.
 
 
-select m.crm, count(*) as total
-from agendamento a 
-join medico m on m.crm = a.crm 
-group by m.crm 
+select crm, count(*) as qtd_consultas
+from agendamento
+group by crm
+order by qtd_consultas desc;
